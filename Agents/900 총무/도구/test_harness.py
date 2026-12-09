@@ -609,6 +609,24 @@ def check_no_personal_leaks() -> tuple[bool, str]:
     return True, f"공개 안전성 점검 통과 ({scanned}개 텍스트 파일, 개인 경로·이메일·전화번호·키 유출 0건)"
 
 
+def check_install_guide() -> tuple[bool, str]:
+    install_md = REPO_ROOT / "INSTALL.md"
+    if not install_md.is_file():
+        return False, "INSTALL.md 파일이 없어요"
+    text = install_md.read_text(encoding="utf-8-sig")
+    required_snippets = [
+        "archive/refs/heads/main.zip",
+        "Get-ChildItem",
+        "-Force",
+        'cp -a "$SRC_DIR/."',
+        "test_harness.py",
+    ]
+    missing = [s for s in required_snippets if s not in text]
+    if missing:
+        return False, f"INSTALL.md 필수 항목 누락: {', '.join(missing)}"
+    return True, "INSTALL.md 한 줄 자동 설치 절차(Git + Windows/macOS ZIP) 확인 완료"
+
+
 def main() -> int:
     checks = [
         ("1. AGENTS.md 존재 및 크기", check_agents_md),
@@ -619,6 +637,7 @@ def main() -> int:
         ("6. 전체 마크다운 상대 링크 검증", check_relative_markdown_links),
         ("7. Gemini 앱 브리지 검증", check_gemini_bridge),
         ("8. 공개 안전성(개인정보·키 유출) 점검", check_no_personal_leaks),
+        ("9. 한 줄 설치 안내서(INSTALL.md) 검증", check_install_guide),
     ]
 
     print("=== 달생의 방주 하네스 자가 점검 ===")

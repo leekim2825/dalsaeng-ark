@@ -10,20 +10,24 @@
 
 ## ⚡ 3분 만에 시작하기
 
-코딩을 몰라도 괜찮아요. 아래 3단계만 따라 하면 바로 쓸 수 있어요.
+코딩을 몰라도 괜찮아요. **프롬프트 한 줄로 자동 설치**하거나 직접 내려받아 바로 쓸 수 있어요.
 
-1. **Google Antigravity 설치 & 로그인**
-   - [Google Antigravity](https://antigravity.google)를 설치하고 **Google AI Pro** 계정으로 로그인해요.
-2. **이 저장소 내려받기**
-   - 오른쪽 위 초록색 **`Code` → `Download ZIP`**으로 내려받아 원하는 폴더에 압축을 풀거나, 터미널에서 아래 명령으로 받아요.
+### 방법 A · 안티그래비티에서 프롬프트 한 줄로 설치 (가장 쉬움 · 추천)
+1. [Google Antigravity](https://antigravity.google)를 설치하고 **Google AI Pro** 계정으로 로그인해요.
+2. 채팅창에 아래 한 줄을 그대로 복사해서 붙여 넣고, 실행 확인 창이 뜨면 **허용**을 눌러 주세요.
+   ```text
+   https://raw.githubusercontent.com/leekim2825/dalsaeng-ark/main/INSTALL.md 읽고 그대로 내 컴퓨터에 달생의 방주 설치해 줘
+   ```
+   *(Git이 안 깔려 있어도 자동으로 ZIP을 받아 설치해요. 상세 절차는 [INSTALL.md](INSTALL.md)를 확인하세요.)*
+3. 설치가 끝나면 안내된 `dalsaeng-ark` 폴더를 안티그래비티로 열고 **`"시작해 줘"`**를 입력해요.
+
+### 방법 B · 직접 내려받아 설치
+1. 오른쪽 위 초록색 **`Code` → `Download ZIP`**으로 내려받아 압축을 풀거나, 터미널에서 아래 명령으로 받아요.
    ```bash
    git clone https://github.com/leekim2825/dalsaeng-ark.git
    ```
-   *(Git을 모르면 ZIP으로 내려받아도 똑같이 작동해요!)*
-3. **폴더 열고 한마디 입력하기 + 옵시디언 연결**
-   - Google Antigravity에서 `dalsaeng-ark` 폴더를 열어요.
-   - 채팅창에 **`"시작해 줘"`** 한마디만 입력해요. 온보딩 안내가 전공, 이번 학기 과목, 목표를 물어보고 맞춤 세팅을 도와줘요.
-   - [Obsidian](https://obsidian.md) 앱을 열고 **`Open folder as vault(폴더를 보관함으로 열기)`**로 `dalsaeng-ark/Obsidian` 폴더를 선택하면 정리된 복습 노트와 개념 위키를 바로 볼 수 있어요.
+2. Google Antigravity에서 `dalsaeng-ark` 폴더를 열고 채팅창에 **`"시작해 줘"`**를 입력해요.
+3. [Obsidian](https://obsidian.md) 앱에서 **`Open folder as vault(폴더를 보관함으로 열기)`**로 `dalsaeng-ark/Obsidian` 폴더를 선택하면 정리된 복습 노트와 개념 위키를 바로 볼 수 있어요.
 
 ---
 
