@@ -1,0 +1,8 @@
+{
+  "theme": "system",
+  "baseFontSize": 16,
+  "accentColor": "#3b5fe6",
+  "interfaceFontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif",
+  "textFontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif",
+  "monospaceFontFamily": "JetBrains Mono, Consolas, monospace"
+}

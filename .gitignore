@@ -1,0 +1,37 @@
+# 환경 변수 · 비밀키 · 민감정보
+.env
+.env.*
+*.key
+*.pem
+*_secret*
+*secret*.json
+credentials*.json
+
+# 운영체제 · 편집기 임시 파일
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.tmp
+.vscode/
+.idea/
+
+# Python 실행 캐시 · 가상환경
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# 용량이 큰 생성 결과물 (마크다운 초안과 README는 계속 추적)
+Agents/800 지식창고/700 결과물/**/*.pdf
+Agents/800 지식창고/700 결과물/**/*.mp4
+Agents/800 지식창고/700 결과물/**/*.pptx
+Agents/800 지식창고/700 결과물/**/*.zip
+
+# Obsidian 로컬 창 배치·캐시 (템플릿·스타터 마크다운 노트는 유지)
+Obsidian/.obsidian/workspace*.json
+Obsidian/.obsidian/cache
+Obsidian/Study/.obsidian/workspace*.json
+Obsidian/Personal/.obsidian/workspace*.json

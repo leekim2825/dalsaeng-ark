@@ -1,0 +1,16 @@
+{
+  "secret-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"../Agents/900 총무/도구/secret_guard.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
