@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""달생의 방주 — Antigravity PreToolUse 민감정보 가드 & CLI 수동 스캐너 (Python 3 표준 라이브러리 전용).
+"""달생의 방주 — PreToolUse 민감정보 가드 & CLI 수동 스캐너 (Python 3 표준 라이브러리 전용).
 
 두 가지 모드로 동작해요:
-1. 훅 모드 (인자 없이 실행, `.agents/hooks.json` 자동 호출):
-   write_file / edit_file 호출 직전에 저장될 텍스트에 API 키·주민등록번호·휴대폰 번호·비밀번호 등
-   민감정보 패턴이 들어 있는지 검사해 Antigravity protojson 형식으로 응답해요.
-   - 감지됨: {"decision": "ask", "reason": "..."}
-   - 안전함(또는 파싱 불가 시 fail-open): {"decision": "allow"}
+1. 훅 모드 (인자 없이 실행):
+   파일 쓰기·수정 도구가 저장할 텍스트를 검사해요.
+   - Antigravity: 감지 시 ask, 안전하면 allow로 응답해요.
+   - Claude Code: 감지 시 deny, 안전하면 기본 권한 설정을 따라요.
 
 2. 수동 스캔 모드 (`--scan <경로>`):
    지정한 파일 또는 폴더 아래의 텍스트 파일을 일괄 검사하고 한국어 요약을 출력해요.
@@ -100,6 +99,7 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 SCAN_EXTENSIONS = {".md", ".txt", ".py", ".json", ".js", ".gs", ".yaml", ".yml", ".env"}
 SCAN_SKIP_DIRS = {".git", "__pycache__"}
 SCAN_SKIP_FILES = {"secret_guard.py", "test_harness.py"}
+NEW_TEXT_KEYS = ("Replacement", "replacement", "new_str", "newText", "new_string")
 
 
 def emit(payload: dict[str, Any]) -> None:
@@ -117,7 +117,7 @@ def extract_target_path(args: dict[str, Any]) -> str:
 
 def extract_candidate_texts(args: dict[str, Any]) -> list[str]:
     texts: list[str] = []
-    for key in ("Content", "content", "Replacement", "replacement", "new_str", "newText"):
+    for key in ("Content", "content", *NEW_TEXT_KEYS):
         value = args.get(key)
         if isinstance(value, str) and value:
             texts.append(value)
@@ -128,7 +128,7 @@ def extract_candidate_texts(args: dict[str, Any]) -> list[str]:
             for item in edits:
                 if not isinstance(item, dict):
                     continue
-                for rep_key in ("Replacement", "replacement", "new_str", "newText"):
+                for rep_key in NEW_TEXT_KEYS:
                     val = item.get(rep_key)
                     if isinstance(val, str) and val:
                         texts.append(val)
@@ -267,55 +267,53 @@ def run_cli_scan(target: Path) -> int:
     return 0
 
 
+def inspect_tool_call(data: dict[str, Any], claude_pre_tool_use: bool) -> str | None:
+    tool_call = data.get("toolCall") or data.get("tool_call") or data
+    if not isinstance(tool_call, dict):
+        return None
+    args = tool_call.get("args") or tool_call.get("tool_input") or tool_call.get("arguments") or {}
+    if not isinstance(args, dict):
+        return None
+
+    # 검사기 자체를 수정할 때 패턴 문자열의 오탐을 피해요.
+    target = Path(os.path.normpath(extract_target_path(args)))
+    if target.name.lower() == "secret_guard.py":
+        if not claude_pre_tool_use or target.resolve() == Path(__file__).resolve():
+            return None
+    return scan_texts(extract_candidate_texts(args))
+
+
 def run_hook_mode() -> int:
+    claude_pre_tool_use = False
+    detected_kind = None
     try:
-        raw_stdin = sys.stdin.read()
-        if not raw_stdin or not raw_stdin.strip():
-            emit({"decision": "allow"})
-            return 0
-
-        data = json.loads(raw_stdin)
-        if not isinstance(data, dict):
-            emit({"decision": "allow"})
-            return 0
-
-        tool_call = data.get("toolCall") or data.get("tool_call") or data
-        if not isinstance(tool_call, dict):
-            emit({"decision": "allow"})
-            return 0
-
-        args = tool_call.get("args") or tool_call.get("tool_input") or tool_call.get("arguments") or {}
-        if not isinstance(args, dict):
-            emit({"decision": "allow"})
-            return 0
-
-        # 검사기 자체 파일을 수정할 때는 패턴 정의 문자열 때문에 오탐이 나지 않도록 건너뛰어요.
-        target_path = extract_target_path(args)
-        if target_path and Path(os.path.normpath(target_path)).name.lower() == "secret_guard.py":
-            emit({"decision": "allow"})
-            return 0
-
-        texts = extract_candidate_texts(args)
-        if not texts:
-            emit({"decision": "allow"})
-            return 0
-
-        detected_kind = scan_texts(texts)
-        if detected_kind:
-            emit(
-                {
-                    "decision": "ask",
-                    "reason": f"민감 정보(API 키 또는 개인정보) 패턴이 감지됐어요: {detected_kind}. 저장하기 전에 꼭 확인해 주세요.",
-                }
-            )
-            return 0
-
-        emit({"decision": "allow"})
-        return 0
+        data = json.loads(sys.stdin.read())
+        if isinstance(data, dict):
+            claude_pre_tool_use = data.get("hook_event_name") == "PreToolUse" and "tool_input" in data
+            detected_kind = inspect_tool_call(data, claude_pre_tool_use)
     except Exception:
-        # 잘못된 JSON이나 예상치 못한 입력에서는 작업을 막지 않고 안전하게 통과해요.
+        # 기존 훅과 같이 읽을 수 없는 입력은 기본 권한 흐름으로 넘겨요.
+        pass
+
+    if claude_pre_tool_use:
+        result = {}
+        if detected_kind:
+            result["hookSpecificOutput"] = {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": f"민감 정보 패턴({detected_kind})이 감지되어 저장을 막았어요.",
+            }
+        emit(result)
+    elif detected_kind:
+        emit(
+            {
+                "decision": "ask",
+                "reason": f"민감 정보(API 키 또는 개인정보) 패턴이 감지됐어요: {detected_kind}. 저장하기 전에 꼭 확인해 주세요.",
+            }
+        )
+    else:
         emit({"decision": "allow"})
-        return 0
+    return 0
 
 
 def parse_cli_args(argv: list[str]) -> argparse.Namespace | None:
@@ -325,7 +323,7 @@ def parse_cli_args(argv: list[str]) -> argparse.Namespace | None:
         return None
 
     parser = argparse.ArgumentParser(
-        description="달생의 방주 민감정보 가드 (기본: Antigravity PreToolUse 훅 / --scan: 폴더·파일 수동 검사)"
+        description="달생의 방주 민감정보 가드 (기본: PreToolUse 훅 / --scan: 폴더·파일 수동 검사)"
     )
     parser.add_argument(
         "--scan",

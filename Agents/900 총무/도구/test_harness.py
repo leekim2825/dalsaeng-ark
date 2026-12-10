@@ -1,27 +1,36 @@
 #!/usr/bin/env python3
 """달생의 방주 — 하네스 종합 자가 검증 스크립트 (Python 3 표준 라이브러리 전용).
 
-검증 항목 (8개):
+검증 항목 (12개)
 1. 루트 AGENTS.md 존재 및 크기 (< 24,000 바이트)
 2. 12개 기본 스킬의 존재, YAML 프론트매터, kebab-case 폴더명 일치, 비어 있지 않은 description
-3. .agents/hooks.json 유효 JSON 및 PreToolUse 스키마·스크립트 경로 검증
+3. Antigravity와 Claude Code의 PreToolUse 스키마·스크립트 경로 검증
 4. secret_guard.py의 훅 동작(API 키·주민번호·휴대폰·비밀번호·예시 허용·fail-open) 및 `--scan` CLI 모드 검증
 5. vault_audit.py 실행 결과 (종료 코드 0, 깨진 링크 0, 중복 파일명 0, 빈 파일 0)
 6. 저장소 전체 `*.md` 문서의 상대 마크다운 링크 실재 여부 검증
 7. extras/gemini-app-bridge/ 파일 존재 및 핵심 안전 패턴(줄 고정 정규식, 줄바꿈 정규화, 실패 블록 보존 등) 검증
 8. 공개 저장소 안전성 점검 (개인 OS 사용자 경로, 실제 이메일, 전화번호·주민번호, API 키 유출 0건)
+9. Git 및 ZIP 설치 안내서 검증
+10. Claude Code 스킬 사본의 파일 목록·내용 일치
+11. CLAUDE.md에서 AGENTS.md를 불러오는 연결 확인
+12. 대표실과 기본 팀·확장 구역 STATE.md의 최상위 칸 검증
 """
 
 from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
+
+# `python -I`처럼 스크립트 폴더가 import 경로에서 빠지는 실행에서도 같은 폴더의 도구를 찾게 해요.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sync_skills import skill_files  # noqa: E402
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -55,6 +64,7 @@ MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\((?:<([^>\n]+)>|([^)\s]+)(?:\s+\"[^\"
 TEXT_EXTENSIONS = {".md", ".txt", ".json", ".py", ".gs", ".yml", ".yaml", ".gitignore"}
 SKIP_DIRS = {".git", "__pycache__", "node_modules", ".trash"}
 SCANNER_SELF_FILES = {"secret_guard.py", "test_harness.py"}
+LOCAL_SETTINGS = ".dalsaeng.local.json"
 
 ALLOWED_EMAIL_DOMAINS = (
     "example.com",
@@ -82,7 +92,7 @@ PLACEHOLDER_PHONES = {
     "010-9999-9999",
 }
 
-PERSONAL_PATH_RE = re.compile(r"(?:[A-Za-z]:[\\/]Users[\\/]|/Users/|/home/)", re.IGNORECASE)
+PERSONAL_PATH_RE = re.compile(r"(?:[A-Za-z]:[\\/]+Users[\\/]+|/Users/|/home/)", re.IGNORECASE)
 EMAIL_RE = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)\b")
 KOREAN_PHONE_RE = re.compile(r"(?<!\d)010-\d{4}-\d{4}(?!\d)")
 RRN_RE = re.compile(r"(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-[1-4]\d{6}(?!\d)")
@@ -233,7 +243,27 @@ def check_hooks_json() -> tuple[bool, str]:
     if not resolved_script.is_file():
         return False, f"훅이 가리키는 스크립트가 없어요: {resolved_script}"
 
-    return True, ".agents/hooks.json 스키마 및 스크립트 경로 확인 완료"
+    settings_file = REPO_ROOT / ".claude" / "settings.json"
+    try:
+        settings = json.loads(settings_file.read_text(encoding="utf-8-sig"))
+        groups = settings["hooks"]["PreToolUse"]
+        commands = [
+            hook["command"]
+            for group in groups
+            if set(group.get("matcher", "").split("|")) == {"Write", "Edit"}
+            for hook in group["hooks"]
+            if hook["type"] == "command"
+        ]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return False, f".claude/settings.json PreToolUse 설정 오류: {exc}"
+
+    for command in commands:
+        if not isinstance(command, str):
+            continue
+        match = re.search(r'"\$\{CLAUDE_PROJECT_DIR\}/([^"]+\.py)"', command)
+        if match and (REPO_ROOT / match[1]).resolve() == resolved_script:
+            return True, "Antigravity와 Claude Code의 PreToolUse 설정과 검사기 경로를 확인했어요."
+    return False, ".claude/settings.json에 Write·Edit용 secret_guard.py 연결이 필요해요."
 
 
 def run_secret_guard(payload: str) -> dict[str, Any]:
@@ -395,6 +425,33 @@ def check_secret_guard() -> tuple[bool, str]:
         if expected_decision == "ask" and not res.get("reason"):
             failures.append(f"{label}: ask 응답에 reason이 비어 있음")
 
+    claude_cases = [
+        ("Write", {"content": fake_openai}, "deny"),
+        ("Write", {"file_path": "scratch/secret_guard.py", "content": fake_openai}, "deny"),
+        ("Edit", {"old_string": "이전 메모", "new_string": fake_anthropic}, "deny"),
+        ("Edit", {"old_string": fake_openai, "new_string": "정리한 메모"}, None),
+    ]
+    for tool_name, fields, expected in claude_cases:
+        payload = json.dumps({
+            "hook_event_name": "PreToolUse",
+            "tool_name": tool_name,
+            "tool_input": {"file_path": "note.md", **fields},
+        })
+        try:
+            response = run_secret_guard(payload)
+        except Exception as exc:
+            failures.append(f"Claude Code {tool_name} 실행 오류: {exc}")
+            continue
+        output = response.get("hookSpecificOutput", {})
+        if expected is None and response:
+            failures.append(f"Claude Code {tool_name}: 안전한 수정의 기본 권한 흐름을 바꿨어요.")
+        if expected == "deny" and (
+            output.get("permissionDecision") != expected
+            or output.get("hookEventName") != "PreToolUse"
+            or not output.get("permissionDecisionReason")
+        ):
+            failures.append(f"Claude Code {tool_name}: 차단 응답이 올바르지 않아요.")
+
     # CLI `--scan .` 모드 검증: 현재 저장소 통과(0) + 임시 오염 폴더 감지(1)
     repo_scan = run_secret_guard_scan(Path("."))
     if repo_scan.returncode != 0:
@@ -417,7 +474,7 @@ def check_secret_guard() -> tuple[bool, str]:
 
     if failures:
         return False, "; ".join(failures)
-    return True, f"secret_guard.py 훅 시나리오 {len(cases)}개 + CLI --scan 검증 통과"
+    return True, f"secret_guard.py 훅 시나리오 {len(cases) + len(claude_cases)}개 + CLI --scan 검증 통과"
 
 
 def check_vault_audit() -> tuple[bool, str]:
@@ -554,6 +611,19 @@ def is_placeholder_line(line: str, token: str) -> bool:
 
 
 def check_no_personal_leaks() -> tuple[bool, str]:
+    ignore_file = REPO_ROOT / ".gitignore"
+    if not ignore_file.is_file() or f"/{LOCAL_SETTINGS}" not in ignore_file.read_text(encoding="utf-8-sig").splitlines():
+        return False, f".gitignore에 루트 개인 설정 {LOCAL_SETTINGS}의 제외 규칙이 필요해요."
+    if (REPO_ROOT / ".git").exists() and shutil.which("git"):
+        ignored = subprocess.run(
+            ["git", "check-ignore", "--quiet", "--", LOCAL_SETTINGS],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            check=False,
+        )
+        if ignored.returncode != 0:
+            return False, f"{LOCAL_SETTINGS}가 Git 검사에서 제외되지 않았어요. 추적 여부와 제외 규칙을 확인해 주세요."
+
     hits: list[str] = []
     scanned = 0
 
@@ -561,6 +631,8 @@ def check_no_personal_leaks() -> tuple[bool, str]:
         if not path.is_file():
             continue
         rel = path.relative_to(REPO_ROOT)
+        if rel == Path(LOCAL_SETTINGS):
+            continue
         if any(part in SKIP_DIRS for part in rel.parts[:-1]):
             continue
         if path.name.lower() in SCANNER_SELF_FILES:
@@ -627,17 +699,76 @@ def check_install_guide() -> tuple[bool, str]:
     return True, "INSTALL.md 한 줄 자동 설치 절차(Git + Windows/macOS ZIP) 확인 완료"
 
 
+def check_claude_skill_copies() -> tuple[bool, str]:
+    source = skill_files(REPO_ROOT / ".agents" / "skills")
+    copies = skill_files(REPO_ROOT / ".claude" / "skills")
+    missing = source.keys() - copies.keys()
+    extra = copies.keys() - source.keys()
+    different = {
+        path for path in source.keys() & copies.keys()
+        if source[path].read_bytes() != copies[path].read_bytes()
+    }
+    if missing or extra or different:
+        paths = ", ".join(path.as_posix() for path in sorted(missing | extra | different))
+        return False, f"Claude Code 스킬 사본 불일치 ({paths}). sync_skills.py 실행 결과를 확인해 주세요."
+    count = sum(path.name == "SKILL.md" for path in source)
+    return True, f"스킬 {count}개, 파일 {len(source)}개가 원본과 일치해요."
+
+
+def check_claude_md() -> tuple[bool, str]:
+    bridge = REPO_ROOT / "CLAUDE.md"
+    if not bridge.is_file() or bridge.read_text(encoding="utf-8-sig").strip() != "@AGENTS.md":
+        return False, "루트 CLAUDE.md에 @AGENTS.md 연결이 필요해요."
+    return True, "CLAUDE.md에서 @AGENTS.md를 불러와요."
+
+
+def check_state_sections() -> tuple[bool, str]:
+    agents_dir = REPO_ROOT / "Agents"
+    built_in_dirs = (
+        "000 대표실",
+        "100 학업/110 수업복습",
+        "100 학업/120 개념정독",
+        "100 학업/130 시험과제",
+        "100 학업/140 발표조사",
+        "200 진로/210 공모전기회",
+        "200 진로/220 경험자소서",
+        "200 진로/230 포트폴리오",
+        "300 학교생활/310 팀플소통",
+        "300 학교생활/320 학사일정",
+        "400 기록리뷰/410 주간리뷰",
+        "500 사이드프로젝트",
+    )
+    expected = ["진행 중", "다음 할 일", "주의"]
+    errors: list[str] = []
+    for directory in built_in_dirs:
+        doc = agents_dir / directory / "STATE.md"
+        if not doc.is_file():
+            errors.append(f"{directory}/STATE.md 파일이 없어요.")
+            continue
+        content = FENCED_CODE_RE.sub("", doc.read_text(encoding="utf-8-sig"))
+        sections = re.findall(r"^##[ \t]+(.+?)[ \t]*$", content, flags=re.MULTILINE)
+        if sections != expected:
+            actual = " / ".join(sections) or "없음"
+            errors.append(f"{directory}/STATE.md의 칸 순서를 확인해 주세요 ({actual}).")
+    if errors:
+        return False, "; ".join(errors)
+    return True, f"기본 STATE.md {len(built_in_dirs)}개의 진행 중 / 다음 할 일 / 주의 순서를 확인했어요."
+
+
 def main() -> int:
     checks = [
         ("1. AGENTS.md 존재 및 크기", check_agents_md),
         ("2. 12개 기본 스킬 검증", check_skills),
-        ("3. Antigravity hooks.json 검증", check_hooks_json),
+        ("3. Antigravity·Claude Code 훅 설정 검증", check_hooks_json),
         ("4. secret_guard.py 훅 + CLI 테스트", check_secret_guard),
         ("5. vault_audit.py 볼트 감사", check_vault_audit),
         ("6. 전체 마크다운 상대 링크 검증", check_relative_markdown_links),
         ("7. Gemini 앱 브리지 검증", check_gemini_bridge),
         ("8. 공개 안전성(개인정보·키 유출) 점검", check_no_personal_leaks),
         ("9. 한 줄 설치 안내서(INSTALL.md) 검증", check_install_guide),
+        ("10. Claude Code 스킬 사본 검증", check_claude_skill_copies),
+        ("11. Claude Code 공통 규칙 연결 검증", check_claude_md),
+        ("12. 기본 STATE.md 3개 칸 검증", check_state_sections),
     ]
 
     print("=== 달생의 방주 하네스 자가 점검 ===")

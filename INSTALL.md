@@ -1,6 +1,6 @@
 # 🚢 달생의 방주 (`dalsaeng-ark`) 한 줄 자동 설치 안내서
 
-> 이 문서는 **Google Antigravity** 에이전트가 사용자의 한 줄 요청만으로 「달생의 방주」를 안전하고 정확하게 설치하기 위한 실행 절차서예요.
+> Google Antigravity에서 한 줄 요청으로 「달생의 방주」를 설치하는 절차예요. 설치한 폴더는 Claude Code와 Codex에서도 열 수 있어요.
 > 사람이 직접 읽어도 무슨 명령이 실행되는지 한눈에 확인할 수 있게 투명하게 적어 두었어요.
 
 ## 설치 대상 저장소
@@ -42,8 +42,8 @@
   git clone https://github.com/leekim2825/dalsaeng-ark.git "<DEST>"
   ```
 
-#### 방법 B · Git이 없을 때 (ZIP 내려받기 · 숨김 폴더 `.agents` 포함 주의!)
-GitHub ZIP을 풀면 최상위에 `dalsaeng-ark-main/` 폴더가 한 겹 더 생겨요. 반드시 그 안의 **숨김 파일·폴더(`.agents`, `.gitignore`, `Obsidian/.obsidian`)까지 빠짐없이** `DEST` 루트로 옮기고, 임시 ZIP과 빈 폴더를 정리해요.
+#### 방법 B · Git이 없을 때 (ZIP 내려받기)
+GitHub ZIP을 풀면 최상위에 `dalsaeng-ark-main/` 폴더가 한 겹 더 생겨요. 그 안의 **숨김 파일·폴더(`.agents`, `.claude`, `.gitignore`, `Obsidian/.obsidian`)까지 빠짐없이** `DEST` 루트로 옮기고, 임시 ZIP과 빈 폴더를 정리해요.
 
 - **Windows (PowerShell 5.1+ / 7+)**
   ```powershell
@@ -57,7 +57,7 @@ GitHub ZIP을 풀면 최상위에 `dalsaeng-ark-main/` 폴더가 한 겹 더 생
   Get-ChildItem -Path $root -Force | Move-Item -Destination $dest -Force
   Remove-Item -Path $zip, $tmp -Recurse -Force
   ```
-  *(주의: `Get-ChildItem`에 반드시 `-Force`를 붙여야 `.agents`와 `.gitignore`가 누락되지 않아요.)*
+  *(`Get-ChildItem`에 `-Force`를 붙여 숨김 파일과 폴더를 포함해요.)*
 
 - **macOS / Linux (bash / zsh)**
   ```bash
@@ -71,19 +71,22 @@ GitHub ZIP을 풀면 최상위에 `dalsaeng-ark-main/` 폴더가 한 겹 더 생
   cp -a "$SRC_DIR/." "$DEST/"
   rm -rf "$TMP_DIR"
   ```
-  *(주의: `"$SRC_DIR/."` 끝에 점(`.`)을 붙여야 `.agents`와 `.gitignore`가 빠지지 않고 복사돼요.)*
+  *(`"$SRC_DIR/."` 끝의 점(`.`)까지 써서 숨김 파일과 폴더를 포함해 복사해요.)*
 
 ### 3단계 · 설치 무결성 확인
-1. `DEST` 안에 핵심 파일 4개가 모두 있는지 확인해요:
+1. `DEST` 안에 다음 핵심 파일이 모두 있는지 확인해요.
    - `AGENTS.md`
+   - `CLAUDE.md`
    - `.agents/skills/onboarding/SKILL.md`
+   - `.claude/skills/onboarding/SKILL.md`
+   - `.claude/settings.json`
    - `Agents/000 대표실/조직표.md`
    - `Obsidian/README.md`
 2. `python` 또는 `python3`가 설치되어 있으면 `DEST`에서 자가 점검을 돌려요:
    ```bash
    python "Agents/900 총무/도구/test_harness.py"
    ```
-   *(macOS/Linux에서 `python` 대신 `python3`만 있다면 `python3`로 실행하고, 필요하면 `.agents/hooks.json`의 `python`을 `python3`로 맞추라고 안내하거나 사용자 동의 후 바꿔 줘요.)*
+   *(macOS/Linux에서 `python3`만 있다면 `python3`로 실행해요. 자동 훅을 쓰려면 사용 중인 도구 설정인 `.agents/hooks.json` 또는 `.claude/settings.json`의 훅 명령도 `python3`로 맞춰요.)*
 3. Python이 설치되어 있지 않아도 걱정할 필요 없어요! 핵심 하네스·스킬 12개·옵시디언 볼트는 Python 없이도 정상 작동하니, "Python이 없어 자동 점검 스크립트만 건너뛰었고 기본 설치는 완료됐어요"라고 부드럽게 알려 줘요.
 
 ### 4단계 · 완료 안내 및 다음 단계
@@ -98,3 +101,10 @@ GitHub ZIP을 풀면 최상위에 `dalsaeng-ark-main/` 폴더가 한 겹 더 생
      - **안티그래비티**: `파일 → 폴더 열기`로 방금 설치된 `dalsaeng-ark` 폴더를 열어 주세요. (그 창에서 `AGENTS.md`와 스킬 12개가 자동으로 켜져요!)
      - **첫 한마디**: 새 창 채팅에 **`"시작해 줘"`**라고 입력하면 3분 맞춤 세팅이 시작돼요.
      - **옵시디언**: 옵시디언 앱에서 `폴더를 보관함으로 열기`로 `dalsaeng-ark/Obsidian` 폴더를 선택해 주세요.
+
+## Claude Code 또는 Codex에서 열기
+
+1. 위 Git 또는 ZIP 절차로 받은 `dalsaeng-ark` 폴더에서 터미널을 열어요.
+2. Claude Code는 `claude`를 실행해요. `CLAUDE.md`가 공통 규칙 `AGENTS.md`를 불러오고, `.claude/skills/`의 스킬 12개를 사용해요. 프로젝트 설정을 검토해 허용하면 Python을 사용하는 개인정보 검사 훅도 켜져요.
+3. Codex는 `codex`를 실행해요. 같은 `AGENTS.md`와 `.agents/skills/`의 스킬 원본을 사용해요. 설정 검토 창이 나오면 내용을 확인하고 선택해요. 저장 파일의 민감정보는 `python "Agents/900 총무/도구/secret_guard.py" --scan .`으로 점검할 수 있어요.
+4. 대화에서 **`"시작해 줘"`**라고 입력해요. 초기 세팅 중 카카오톡 받은 파일 폴더를 연결하거나 건너뛸 수 있어요. 연결한 경로는 방주 루트의 Git 제외 파일 `.dalsaeng.local.json`에 저장돼요.

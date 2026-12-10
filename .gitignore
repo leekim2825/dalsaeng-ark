@@ -6,6 +6,7 @@
 *_secret*
 *secret*.json
 credentials*.json
+/.dalsaeng.local.json
 
 # 운영체제 · 편집기 임시 파일
 .DS_Store
